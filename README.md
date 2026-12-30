@@ -66,10 +66,10 @@ Two of them run in the browser: [open World-Chat](https://world-chat-zuyy.onrend
 <summary>How this page works</summary>
 <br>
 
-Every image lives in this repository. No stats service or visitor counter sees you.
+All the artwork here is drawn by code in this repository.
 
 - The two animations are real 3D scenes, about 78,000 particles in the first, written in three.js and GSAP and rendered frame by frame with [HyperFrames](https://github.com/heygen-com/hyperframes). The [source is here](motion).
-- [`stats.py`](scripts/stats.py) counts the LocalLens stars, forks and downloads again every six hours.
+- [`stats.py`](scripts/stats.py) counts the LocalLens stars, forks and downloads again every six hours, and rebuilds the commit city.
 - [`cards.py`](motion/cards.py) draws the titles, cards and link banners.
 - [`photobooth.py`](scripts/photobooth.py) turns an avatar into 1,600 dots and stores the dots, never the picture.
 - If your system asks for reduced motion, you get still images.
@@ -90,4 +90,10 @@ You're welcome to take it and make your own.
 <a href="https://reddit.com/user/Mayank_kenloom"><img src="assets/link-reddit.webp" width="258" alt="Reddit: u/Mayank_kenloom"></a>
 <a href="https://quora.com/profile/Mayank-Pandey-427"><img src="assets/link-quora.webp" width="258" alt="Quora: answers"></a>
 <a href="https://pinterest.com/mayankpandeydk123"><img src="assets/link-pinterest.webp" width="258" alt="Pinterest: boards"></a>
+</p>
+
+<p align="center">
+<img src="assets/counter.svg" width="390" alt="A cat resting its paws on a row of number reels">
+<img src="assets/city.svg" width="390" alt="Commit city, a tower for every day: 486 in a year, 50 in one day, 1 day in a row, busiest on Mondays">
+<img src="https://hits.sh/github.com/ashesbloom/ashesbloom.svg" width="1" height="1" alt="">
 </p>

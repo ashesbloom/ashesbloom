@@ -2,7 +2,7 @@
 
 Needs Pillow, numpy and fonttools, and the two fonts (both free from Google Fonts):
 python motion/cards.py MartianMono.ttf JetBrainsMono.ttf
-Then run scripts/stats.py to put the numbers back in the stats panel.
+Then run scripts/stats.py to put the numbers back in the stats panel, the city and the counter.
 """
 import base64, io, json, math, sys
 from pathlib import Path
@@ -298,6 +298,14 @@ def main():
         save(f"ask-{name.lower()}", [card.frame()])
 
     stats_panel()
+    city_card()
+    counter_card()
+
+
+def backdrop(card, *art):
+    buf = io.BytesIO()
+    card.frame(*art).quantize(32).save(buf, "WEBP", lossless=True)
+    return f'<image width="{card.w}" height="{card.h}" href="data:image/webp;base64,{base64.b64encode(buf.getvalue()).decode()}"/>'
 
 
 def embed(path, chars, weight):
@@ -316,8 +324,6 @@ def embed(path, chars, weight):
 
 def stats_panel():
     """An SVG, so scripts/stats.py can change the numbers without redrawing anything."""
-    card, buf = Card(880, 190, 70), io.BytesIO()
-    card.frame().quantize(32).save(buf, "WEBP", lossless=True)
     cells = ""
     for i, (key, label) in enumerate((("stars", "stars"), ("forks", "forks"), ("downloads", "downloads"), ("release", "release"))):
         x, value = (40, 220, 380, 640)[i], f"<!--{key}-->0<!--/{key}-->"
@@ -329,8 +335,44 @@ def stats_panel():
         'text{font:26px B,monospace}.n text{font:800 50px D,monospace;letter-spacing:-3px}'
         '.c{animation:b 1s steps(1) infinite}@keyframes b{50%{opacity:0}}@media(prefers-reduced-motion:reduce){.c{animation:none}}</style>'
         '<filter id="w" x="-5%" y="-20%" width="110%" height="140%"><feTurbulence type="fractalNoise" baseFrequency=".09" numOctaves="3" seed="4"/><feDisplacementMap in="SourceGraphic" scale="6"/></filter>'
-        f'<image width="880" height="190" href="data:image/webp;base64,{base64.b64encode(buf.getvalue()).decode()}"/>{cells}'
+        f'{backdrop(Card(880, 190, 70))}{cells}'
         '<text x="40" y="164" fill="#1e9c5c" style="font-size:22px">counted again every 6 hours</text><rect class="c" x="404" y="146" width="12" height="22" fill="#35f08a"/></svg>\n'
+    )
+
+
+STILL = "@media(prefers-reduced-motion:reduce){*{animation:none!important}}"
+
+
+def city_card():
+    """Frame for the commit city. scripts/stats.py builds the towers and fills in the figures."""
+    f, gap = fit("Commit city", 38, 300)
+    card = Card(620, 300, 81, [(34, 62, "Commit city", f, gap)], dim=[(36, 94, "a tower for every day", font(BODY, 21, 400), 0)])
+    figures = "".join(f'<text x="584" y="{y}" text-anchor="end"><!--{k}-->0<!--/{k}--></text>' for k, y in (("year", 58), ("streak", 88), ("best", 118)))
+    (OUT / "city.svg").write_text(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 620 300"><title>Commit city</title><style>'
+        f'@font-face{{font-family:B;src:url({embed(BODY, "abcdefghijklmnopqrstuvwxyzMTWFS 0123456789,", 500)})}}text{{font:500 21px B,monospace;fill:#8ff7bf}}'
+        '@keyframes sweep{0%,14%,100%{opacity:0}5%{opacity:1}}@keyframes twinkle{0%,100%{opacity:1}50%{opacity:.15}}@keyframes ping{0%{transform:scale(.4);opacity:1}70%,100%{transform:scale(2.2);opacity:0}}'
+        ".s{opacity:0;animation:sweep 8s linear infinite}.w{animation:twinkle 5s ease-in-out infinite}.p{animation:ping 2.8s ease-out infinite;transform-box:fill-box;transform-origin:center}" + STILL +
+        f'</style>{backdrop(card)}<!--city--><!--/city-->{figures}<text x="36" y="268"><!--weekday-->0<!--/weekday--></text></svg>\n'
+    )
+
+
+def counter_card():
+    """A cat behind a row of number reels. scripts/stats.py sets the reels."""
+    head = draw(46, ("poly", [(6, 18), (7, 1), (19, 9)], .75), ("poly", [(40, 18), (39, 1), (27, 9)], .75), ("poly", [(9, 12), (9.5, 5), (14, 9)], .3), ("poly", [(37, 12), (36.5, 5), (32, 9)], .3),
+                ("oval", [(4, 6), (42, 42)], .5), ("oval", [(14, 21), (32, 36)], .85), ("oval", [(10.5, 12.5), (20.5, 22.5)], 0), ("oval", [(25.5, 12.5), (35.5, 22.5)], 0), ("line", [(23, 7), (23, 11)], .85, 1.5), ("line", [(19, 8), (19, 11)], .85, 1.5), ("line", [(27, 8), (27, 11)], .85, 1.5), m=27)
+    nose = draw(46, ("poly", [(21, 22), (25, 22), (23, 24.5)], 1), m=27)
+    dots = lambda cx, cy, r: "".join(f"M{x} {y}h0" for x in range(cx - 30, cx + 31, 5) for y in range(cy - 30, cy + 31, 5) if math.hypot(x - cx, y - cy) <= r)
+    eyes = "".join(f'<path d="{dots(cx, 112, 21)}" stroke="#e86a24" stroke-width="4.4"/><g class="look"><circle cx="{cx}" cy="112" r="9.5" fill="#04070b" stroke="none"/><path d="M{cx - 4} 107h0" stroke="#c9e8d6" stroke-width="5"/></g>' for cx in (272, 347))
+    paws = "".join(f'<path d="{"".join(f"M{cx + x} {y}h0" for y, row in ((153, range(-15, 16, 5)), (158, range(-20, 21, 5)), (163, range(-20, 21, 5)), (168, (-20, -15, -5, 0, 10, 15, 20))) for x in row)}" stroke="#53e89a" stroke-width="4.6"/>' for cx in (225, 395))
+    whiskers = "M212 128l-42-8M212 138l-44 4M408 128l42-8M408 138l44 4"
+    (OUT / "counter.svg").write_text(
+        '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 620 300"><title>A cat resting its paws on a row of number reels</title><style>'
+        '@keyframes spin{0%,62%{transform:none}82%,100%{transform:translateY(-1010px)}}@keyframes blink{0%,92%,100%{transform:none}96%{transform:scaleY(.08)}}'
+        '@keyframes look{0%,18%,100%{transform:none}24%,44%{transform:translate(-8px,6px)}52%,74%{transform:translate(8px,6px)}82%{transform:translateY(7px)}}'
+        '.reel{animation:spin 9s cubic-bezier(.3,0,.2,1) infinite}.eyes{animation:blink 4.3s infinite;transform-origin:310px 112px}.look{animation:look 9s ease-in-out infinite}' + STILL +
+        f'</style>{backdrop(Card(620, 300, 82), 195, 25, head, nose)}<g fill="none" stroke-linecap="round"><g class="eyes">{eyes}</g><path d="{whiskers}" stroke="#48be7a" stroke-width="2" stroke-dasharray=".1 5"/>'
+        f'<!--reels--><!--/reels-->{paws}</g></svg>\n'
     )
 
 
