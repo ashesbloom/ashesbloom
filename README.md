@@ -94,6 +94,6 @@ You're welcome to take it and make your own.
 
 <p align="center">
 <img src="assets/counter.svg" width="390" alt="A cat resting its paws on a row of number reels">
-<img src="assets/city.svg" width="390" alt="Commit city, a tower for every day: 486 in a year, 50 in one day, 1 day in a row, busiest on Mondays">
+<img src="assets/city.svg" width="390" alt="Commit city, a tower for every day: 483 in a year, 50 in one day, 0 days in a row, busiest on Mondays">
 <img src="https://hits.sh/github.com/ashesbloom/ashesbloom.svg" width="1" height="1" alt="">
 </p>
