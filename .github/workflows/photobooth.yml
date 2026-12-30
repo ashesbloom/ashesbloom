@@ -1,0 +1,41 @@
+name: Photobooth
+
+on:
+  issues:
+    types: [opened]
+
+permissions:
+  contents: write
+  issues: write
+
+jobs:
+  print:
+    if: startsWith(github.event.issue.title, 'photobooth')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      # Visitor-controlled text reaches the shell only through these variables.
+      LOGIN: ${{ github.event.issue.user.login }}
+      TITLE: ${{ github.event.issue.title }}
+      ISSUE: ${{ github.event.issue.number }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - run: pip install --quiet pillow==11.3.0
+      - name: Print, starting over if another visitor got there first
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          for try in 1 2 3 4 5; do
+            git fetch -q origin main && git reset -q --hard origin/main
+            python3 scripts/photobooth.py
+            git add README.md assets
+            git diff --cached --quiet && exit 0
+            git commit -qm "Update the film strip"
+            git push -q origin HEAD:main && exit 0
+            sleep $((try * 3))
+          done
+          exit 1
+      - run: gh issue close "$ISSUE" --comment "Done. The film strip is at https://github.com/ashesbloom (images can take a few minutes to refresh)."

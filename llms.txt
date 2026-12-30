@@ -1,0 +1,28 @@
+# Mayank Pandey (ashesbloom)
+
+> Developer who builds AI solutions: sees a problem, codes for it, and aims to make it a service for consumers. Maintains LocalLens, an open-source offline photo organizer, and its MCP server.
+
+Current stars, downloads and activity are in the README, which is refreshed nightly.
+
+## Main work
+
+- [LocalLens](https://github.com/ashesbloom/LocalLens): desktop app for Windows and macOS that sorts photos by face, place and date, fully offline. Mostly Python, packaged with Tauri. AGPL-3.0.
+- [LL Agent](https://github.com/ashesbloom/locallens_mcp_agent): MCP server that lets Claude Desktop and other MCP clients run LocalLens in plain English. Python. BSL-1.1. Website: https://locallens.in
+
+## Other projects
+
+- [World-Chat](https://github.com/ashesbloom/World-Chat): real-time chat with shared and private Gemini modes and no stored messages. Node.js, Express, Socket.IO.
+- [D2NChanger](https://github.com/ashesbloom/D2NChanger): time-based wallpaper scheduler for Windows. Python.
+- [ACRUX](https://github.com/ashesbloom/music-webpage): music streaming web page. JavaScript.
+- [TpT](https://github.com/ashesbloom/TpT): Telegram remote control for TerminalPhone, which is another author's project. Python.
+
+## Background
+
+- [Portfolio](https://ashesbloom.github.io/career.footprint/): experience, education and testimonials
+- [LinkedIn](https://linkedin.com/in/onlinerecord-mayank/)
+
+## Install LocalLens
+
+- App on macOS: `brew install ashesbloom/locallens/local-lens`
+- MCP server on macOS: `brew install ashesbloom/locallens/locallens-agent`
+- Windows: https://github.com/ashesbloom/LocalLens/releases/latest

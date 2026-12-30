@@ -1,0 +1,133 @@
+<!doctype html><html><head><meta charset="utf-8"><title>locallens</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono&family=Martian+Mono:wght@800&display=block">
+<style>
+*{margin:0;box-sizing:border-box}html,body{width:1280px;height:600px;overflow:hidden;background:transparent}
+#root{position:relative;width:1280px;height:600px;background:#04070b;border-radius:18px;overflow:hidden;font:400 24px/1.4 'JetBrains Mono';color:#c9e8d6}
+canvas{position:absolute;inset:0}
+.a{position:absolute;white-space:pre}
+#cmd{left:46px;top:32px;font-size:26px;color:#1e9c5c}#cmd b{font-weight:400;color:#35f08a}#cur{display:inline-block;width:.58em;height:1.05em;background:#35f08a;vertical-align:-.16em}
+#log{left:46px;bottom:30px;color:#7c9a88}#log b{font-weight:400;color:#8ff7bf}
+#up{right:46px;bottom:30px;color:#7c9a88}#up b{font:700 24px 'JetBrains Mono';color:#e86a24}
+.fd{color:#35f08a;font-size:26px;transform-origin:0 50%}.fd i{font-style:normal;color:#7c9a88;font-size:22px}
+</style></head><body>
+<div id="root" data-composition-id="lens" data-start="0" data-duration="12" data-fps="15" data-width="1280" data-height="600">
+<canvas id="c" width="1280" height="600"></canvas>
+<div class="a" id="cmd">you@local:~$ <b id="ask"></b><i id="cur"></i></div>
+<div class="a fd" id="f0"></div><div class="a fd" id="f1"></div><div class="a fd" id="f2"></div>
+<div class="a" id="log"></div><div class="a" id="up"><b>0</b> bytes uploaded</div>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.15.1/dist/gsap.min.js"></script>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.module.js"}}</script>
+<script type="module">
+import {THREE,PAL,rng,brainLens,NOISE,FRAG,clamp} from "./engine.js";
+const T=12,W=1280,H=600,R=rng(9),mark=await (await fetch("brain.json")).json();
+/* ---- twelve photos, drawn small and read back as dots ---- */
+const PW=44,PH=33,NP=6;
+const who=[0,1,2,0,1,2]; // 0 Mom, 1 Aditi, 2 nobody
+function picture(i){
+ const c=document.createElement("canvas");c.width=PW*4;c.height=PH*4;const x=c.getContext("2d");x.scale(4,4);const w=who[i],v=[0,1,2,2,0,0][i];
+ const gr=(v)=>`rgb(${v},${v},${v})`;const poly=(f,p)=>{x.fillStyle=gr(f);x.beginPath();p.forEach((q,k)=>k?x.lineTo(...q):x.moveTo(...q));x.fill()};const disc=(f,a,b,r,s=r)=>{x.fillStyle=gr(f);x.beginPath();x.ellipse(a,b,r,s,0,0,7);x.fill()};
+ x.fillStyle=gr(40);x.fillRect(0,0,PW,PH);
+ if(v==0){disc(210,33,8,3.6);poly(105,[[0,27],[13,8],[23,21],[31,13],[44,25],[44,33],[0,33]]);poly(235,[[13,8],[9.500,13],[12,12.500],[14,14.500],[17,13]]);poly(70,[[0,27],[44,25],[44,33],[0,33]]);}
+ if(v==1){disc(240,12,14,6);x.fillStyle=gr(120);x.fillRect(0,20,PW,13);x.fillStyle=gr(200);for(let k=0;k<6;k++)x.fillRect(5+k%3*4,22+k*1.8,13-k,.8);poly(150,[[26,20],[35,20],[33,23],[28,23]]);poly(230,[[30,19],[30,7],[37,19]]);}
+ if(v==2){for(const [a,b,h] of[[1,7,15],[8,6,21],[15,8,12],[24,6,24],[31,6,17],[38,6,20]]){x.fillStyle=gr(95+(a*7)%50);x.fillRect(a,PH-h,b,h);x.fillStyle=gr(240);for(let q=0;q<h-3;q+=4)for(let e=1;e<b-1;e+=3)if((a+q*3+e)%5)x.fillRect(a+e,PH-h+2+q,1.300,1.600);}}
+ if(w<2){const cx=22+(i%2?-3:3),cy=14.500;poly(w?165:120,[[cx-13,PH],[cx-9,25],[cx,22.500],[cx+9,25],[cx+13,PH]]);
+  if(w)disc(16,cx,cy+3,10.500,13);x.fillStyle=gr(205);x.fillRect(cx-3,20,6,6);disc(228,cx,cy,7.800,9.200);
+  x.fillStyle=gr(16);if(w){x.beginPath();x.ellipse(cx,cy-5,8.600,5.500,0,Math.PI,0);x.fill();poly(16,[[cx-8.500,cy-5],[cx+3,cy-6],[cx-7,cy+2]]);}else{x.beginPath();x.ellipse(cx,cy-4,8.500,6.500,0,Math.PI,0);x.fill();x.fillRect(cx-8.300,cy-5,2,5);x.fillRect(cx+6.300,cy-5,2,5);}
+  disc(10,cx-3.100,cy+.3,1.350,1.600);disc(10,cx+3.100,cy+.3,1.350,1.600);x.strokeStyle=gr(40);x.lineWidth=1;x.beginPath();x.arc(cx,cy+3,2.900,.35,2.800);x.stroke();}
+ const s=document.createElement("canvas");s.width=PW;s.height=PH;const y=s.getContext("2d");y.imageSmoothingQuality="high";y.drawImage(c,0,0,PW,PH);const d=y.getImageData(0,0,PW,PH).data;return Array.from({length:PW*PH},(_,k)=>d[k*4]/255);
+}
+/* one particle per pixel plus a frame; each rides its photo through the lens */
+const S=[],slot=[0,0,0];
+for(let i=0;i<NP;i++){const px=picture(i),w=who[i],k=slot[w]++;
+ for(let r=-1;r<=PH;r++)for(let c=-1;c<=PW;c++){const edge=r<0||c<0||r==PH||c==PW;S.push([(c+.5)/PW-.5,-((r+.5)/PH-.5)*PH/PW,edge?.95:px[r*PW+c],edge?1:0,i,w,k,0,R(),R(),R()]);}
+ // face box, only where there is a face
+ if(w<2){const cx=(22+(i%2?-3:3)+.0)/PW-.5,cy=-((14.5)/PH-.5)*PH/PW,hx=.235,hy=.262;for(const sx of[-1,1])for(const sy of[-1,1])for(let q=0;q<9;q++){S.push([cx+sx*(hx-q*.0125),cy+sy*hy,1.3,2,i,w,k,0,R(),R(),R()]);S.push([cx+sx*hx,cy+sy*(hy-q*.0125),1.3,2,i,w,k,0,R(),R(),R()]);}}
+}
+const N=S.length,A=(n,f)=>new THREE.BufferAttribute(new Float32Array(S.flatMap(f)),n),g=new THREE.BufferGeometry();
+g.setAttribute("position",A(3,q=>[q[0],q[1],0]));g.setAttribute("m",A(4,q=>[q[2],q[3],q[4],q[5]]));g.setAttribute("r",A(4,q=>[q[8],q[9],q[10],q[6]]));
+const col=(h)=>{const c=new THREE.Color().setHex(h,THREE.LinearSRGBColorSpace);return new THREE.Vector3(c.r,c.g,c.b)};
+const u={t:{value:0},pulse:{value:0},pal:{value:[PAL.dim,PAL.mid,PAL.phos,PAL.soft,PAL.iris,PAL.cool].map(col)}};
+const SNAP=`vec4 snap(vec4 p,float g){vec2 R2=vec2(1280.,600.);vec2 s=(p.xy/p.w*.5+.5)*R2;s=(floor(s/g)+.5)*g;p.xy=(s/R2*2.-1.)*p.w;return p;}
+vec3 ramp(vec3 pal[6],float k){return k<.33?mix(pal[0]*.45,pal[1],k/.33):k<.75?mix(pal[1],pal[2],(k-.33)/.42):mix(pal[2],pal[3],clamp((k-.75)/.35,0.,1.));}`;
+const ROW=[1.35,0.,-1.35];
+const mat=new THREE.ShaderMaterial({uniforms:u,vertexShader:NOISE+SNAP+`
+attribute vec4 m,r;uniform float t;uniform vec3 pal[6];varying vec3 vC;varying float vS,vF;const float TAU=6.2831853;
+float S(float a,float b,float x){return smoothstep(a,b,x);}
+void main(){
+ float i=m.z,w=m.w;float ph=fract(t/12.-i/6.);float a=ph*12.; // seconds since this photo left the pile
+ // 0-3.4 drift in and square up, 3.4-4.6 through the lens, 4.6-6 as numbers, 6-7.2 rebuild in a folder, fade before 12
+ float in1=S(0.,3.1,a);float seed=i*2.399;
+ float scale=2.35;
+ vec3 far=vec3(-9.4,1.5*(mod(i,2.)*2.-1.),-6.5);vec3 near=vec3(-3.3,0.,1.1);
+ float e=1.-pow(1.-clamp(a/3.2,0.,1.),2.);
+ vec3 c=mix(far,near,e);c.y+=sin(e*3.14159)*sin(seed*1.7)*.9;
+ float pass=S(3.2,4.7,a);c.x+=pass*3.15;c.z=mix(c.z,.2,pass);
+ vec3 p=vec3(position.xy*scale,0.);
+ float tw=1.-e;p.xy=rot(tw*sin(seed*3.)*1.6)*p.xy;p.xz=rot(tw*(2.4+sin(seed))+pass*1.25)*p.xz;p.yz=rot(tw*cos(seed*2.)*1.1)*p.yz;
+ vec3 P=c+p;
+ // everything past the lens plane becomes the 128 numbers: a 16 by 8 lattice
+ float cell=floor(r.x*128.);vec2 gc=vec2(mod(cell,16.),floor(cell/16.));
+ float o=clamp((a-3.45-(.5-position.x)*.85)/.75,0.,1.);o=o*o*(3.-2.*o);
+ float go=S(4.4,5.5,a);
+ vec3 L=vec3(1.0+go*1.35+(gc.x-7.5)*.135,(gc.y-3.5)*.185,.5+sin(gc.x*.6+gc.y+t*TAU/2.)*.22);
+ vec3 Q=mix(P,L,o);float mid=4.*o*(1.-o);Q+=sw(Q*1.6+r.xyz*2.,t*TAU/6.)*mid*.55;
+ // rebuild as a small print in its folder row
+ float row=w<.5?1.6:w<1.5?-.12:-1.84;float k=r.w;
+ float b=clamp((a-5.5-r.y*.55)/1.0,0.,1.);b=b*b*(3.-2.*b);
+ vec3 F=vec3(5.05+k*.52-(a-6.5)*.0,row,-k*.12);
+ // newest print sits at the front of its row, older ones step back
+ float age=clamp((a-6.4)/5.6,0.,1.);
+ F.x=5.0;F.z=.7;F.y=row-.14;
+ vec3 f3=vec3(position.xy*1.36,0.);f3.xz=rot(-.3)*f3.xz;
+ Q=mix(Q,F+f3,b);float mb=4.*b*(1.-b);Q+=sw(Q+r.xyz*2.,t)*mb*.35;
+ float val=m.x,kind=m.y;
+ float bri=pow(val,.85)*(.4+.7*e);bri=mix(bri,min(1.2,pow(val,.8)*1.25),b);vec3 colr=ramp(pal,bri);
+ float scan=exp(-pow((position.x-.5+clamp((a-3.05)/1.2,0.,1.))*9.,2.))*S(2.9,3.1,a)*(1.-o);
+ colr=mix(colr,pal[4],clamp(scan,0.,1.)*.9);
+ float code=fract(sin(cell*12.9898+i*78.233)*43758.5453);
+ vec3 cc=mix(ramp(pal,.35+.7*code),pal[4],step(.8,code));
+ colr=mix(colr,cc,o*(1.-b));
+ bool hide=false;
+ if(kind>1.5){float on=S(2.35,2.6,a)*(1.-o);if(on<.5)hide=true;colr=pal[4]*1.05;P*=1.;}
+ float fade=1.-S(11.3,11.95,a);if(r.z>fade)hide=true;if(r.z>S(0.,.5,a)*1.01)hide=true;
+ 
+ vC=colr*mix(1.,mix(1.2,.8,smoothstep(.06,.2,age)),b);
+ vec4 mv=modelViewMatrix*vec4(Q,1.);gl_Position=projectionMatrix*mv;if(o*(1.-b)>.5)gl_Position=snap(gl_Position,4.);
+ float px=600./(2.*tan(radians(15.)))/-mv.z;
+ float cellw=mix(scale,1.4,b)/44.*px;float sz=clamp(cellw*(.3+.72*bri),.8,9.);
+ sz=mix(sz,3.2+6.5*code*(.75+.25*sin(t*TAU+cell)),o*(1.-b));if(kind>1.5)sz=5.;
+ float solid=(1.-step(.02,o))+step(.98,b);vF=0.;if(solid>.5&&kind<1.5){vF=cellw*1.12/2.;}vS=sz*.5;gl_PointSize=max(sz+1.,vF*2.);if(hide)gl_Position=vec4(9.,9.,9.,1.);
+}`,fragmentShader:`precision highp float;varying vec3 vC;varying float vS,vF;void main(){float half_=max(vS+.5,vF);vec2 q=(gl_PointCoord*2.-1.)*half_;float a=1.-smoothstep(vS-.7,vS+.3,length(q));if(vF<.1){if(a<.35)discard;gl_FragColor=vec4(vC,1.);}else gl_FragColor=vec4(mix(vec3(.02,.04,.045),vC,a),1.);}`});
+const scene=new THREE.Scene();const pts=new THREE.Points(g,mat);pts.frustumCulled=false;scene.add(pts);
+/* the lens */
+const B=brainLens(26000,R,mark),bg=new THREE.BufferGeometry();
+bg.setAttribute("position",new THREE.Float32BufferAttribute(B.flatMap(q=>q.p),3));bg.setAttribute("nA",new THREE.Float32BufferAttribute(B.flatMap(q=>q.n),3));bg.setAttribute("m",new THREE.Float32BufferAttribute(B.flatMap(q=>[q.tone,q.kind,R()]),3));
+const bm=new THREE.ShaderMaterial({uniforms:u,vertexShader:NOISE+SNAP+`
+attribute vec3 nA,m;uniform float t,pulse;uniform vec3 pal[6];varying vec3 vC;varying float vS;
+void main(){vec3 p=position*1.5,n=nA;float isLens=step(length(position.xy),.36);
+ if(m.y>3.5&&m.y<4.5){p.xy=rot(pulse*1.1+t*6.2831853/12.*2.)*p.xy;p.xy*=1.+pulse*.18;}
+ float br=length(position.xy);p*=1.+.05*pulse*(1.-isLens);
+ float a=-.62;p.xz=rot(a)*p.xz;n.xz=rot(a)*n.xz;p.x+=.05;
+ // a signal runs outward through the folds every time a photo is read
+ float sig=exp(-pow((br-.3-(1.-pulse)*.9)*6.,2.))*step(.02,pulse);
+ float L=m.x*(.2+.42*clamp(n.z,0.,1.))+sig*.9*(1.-isLens)+isLens*.35*m.x;
+ L=floor(L*10.+.5)/10.;vC=ramp(pal,L);if(m.y>3.5&&m.y<4.5)vC=pal[4]*(.25+m.x*(.8+pulse*.5));if(m.y>5.5)vC=m.x>1.4?pal[3]:pal[5]*(.12+m.x*.6);
+ vec4 mv=modelViewMatrix*vec4(p,1.);gl_Position=snap(projectionMatrix*mv,4.);float sz=2.+2.6*clamp(L+isLens*.4,0.,1.);vS=sz*.5;gl_PointSize=sz+1.;}`,fragmentShader:FRAG});
+const bp=new THREE.Points(bg,bm);bp.frustumCulled=false;scene.add(bp);
+const cam=new THREE.PerspectiveCamera(30,W/H,.1,80);
+const ren=new THREE.WebGLRenderer({canvas:document.getElementById("c"),alpha:true,antialias:false,preserveDrawingBuffer:true});ren.setPixelRatio(1);ren.setSize(W,H,false);ren.outputColorSpace=THREE.LinearSRGBColorSpace;ren.setClearColor(0,0);
+const tl=gsap.timeline({paused:true});tl.set({},{},T);window.__timelines=window.__timelines||{};window.__timelines.lens=tl;
+const $=(i)=>document.getElementById(i),ASK="sort my photos by who's in them",FN=["Mom/","Aditi/","No_Faces_Found/"],V=new THREE.Vector3();
+const dist=[.41,.38,0,.33,.44,0];
+function draw(t){t=((t%T)+T)%T;u.t.value=t;
+ let pulse=0,cur=0,best=99;for(let i=0;i<NP;i++){const a=(((t/T-i/NP)%1)+1)%1*T;if(a>=3.4&&a<4.4)pulse=Math.max(pulse,1-(a-3.4));if(a>=2.35&&a<4.35)cur=i;}
+ u.pulse.value=pulse;
+ const w=6.28318*t/T;cam.position.set(.55,.4,13.2);cam.lookAt(.55,0,0);ren.render(scene,cam);
+ $("ask").textContent=ASK.slice(0,t<11?99:clamp(ASK.length-(t-11)*70,0,99)|0)||"";if(t<1.35)$("ask").textContent=ASK.slice(0,(t*26)|0);
+ $("cur").style.opacity=(t*2%1)<.55?1:0;
+ for(let k=0;k<3;k++){V.set(4.2,[1.6,-.12,-1.84][k]+.8,.6).project(cam);const e=$("f"+k);e.style.left=((V.x*.5+.5)*W)+"px";e.style.top=((-V.y*.5+.5)*H-20)+"px";let n=0,hot=0;for(let i=0;i<NP;i++)if(who[i]==k){const a=(((t/T-i/NP)%1)+1)%1*T;if(a>6.2&&a<7)hot=1;}e.style.color=hot?"#8ff7bf":"#1e9c5c";e.textContent=FN[k];}
+ const f=`IMG_0${421+cur*34}.jpg  `;$("log").innerHTML=who[cur]<2?`${f}distance ${dist[cur].toFixed(2)} &lt; 0.55  <b>${FN[who[cur]].slice(0,-1)}</b>`:`${f}five passes, no face`;
+}
+window.addEventListener("hf-seek",e=>draw(Number(e.detail?.time)||0));window.__draw=draw;await document.fonts.ready;draw(window.__hfThreeTime??0);window.__ready=1;
+</script></body></html>

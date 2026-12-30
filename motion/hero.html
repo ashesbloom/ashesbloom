@@ -1,0 +1,151 @@
+<!doctype html><html><head><meta charset="utf-8"><title>hero</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono&family=Martian+Mono:wght@800&display=block">
+<style>
+*{margin:0;box-sizing:border-box}html,body{width:1280px;height:560px;overflow:hidden;background:transparent}
+#root{position:relative;width:1280px;height:560px}canvas{position:absolute;inset:0}
+</style></head><body>
+<div id="root" data-composition-id="hero" data-start="0" data-duration="10" data-fps="10" data-width="1280" data-height="560">
+<canvas id="c" width="1280" height="560"></canvas>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.15.1/dist/gsap.min.js"></script>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.module.js"}}</script>
+<script type="module">
+import {THREE,PAL,rng,cat,laptop,brainLens,NOISE,FRAG,EYES,clamp} from "./engine.js";
+const T=10,W=1280,H=560,R=rng(5);
+const mark=await (await fetch("brain.json")).json();
+const A=[...cat(62000,R),...laptop(16000,R,mark)],N=A.length;
+const B=brainLens(N,R,mark);
+// pair points by height so the swap reads as one body turning into another
+const key=(s)=>s.map((q,i)=>[q.p[1]+(R()-.5)*.8,i]).sort((a,b)=>a[0]-b[0]).map(q=>q[1]);
+const ka=key(A),kb=key(B);
+const f=(n)=>new Float32Array(N*n),a={position:f(3),nA:f(3),b:f(3),nB:f(3),m:f(4),r:f(3)};
+for(let i=0;i<N;i++){const p=A[ka[i]],q=B[kb[i]];a.position.set(p.p,i*3);a.nA.set(p.n,i*3);a.b.set(q.p,i*3);a.nB.set(q.n,i*3);a.m.set([p.tone,p.kind+p.part*10,q.tone,q.kind],i*4);a.r.set([R(),R(),R()],i*3);}
+const g=new THREE.BufferGeometry();for(const k in a)g.setAttribute(k,new THREE.BufferAttribute(a[k],a[k].length/N));
+const col=(h)=>{const c=new THREE.Color().setHex(h,THREE.LinearSRGBColorSpace);return new THREE.Vector3(c.r,c.g,c.b)};
+const u={t:{value:0},mo:{value:0},head:{value:new THREE.Vector3()},blink:{value:0},ear:{value:0},spin:{value:0},px:{value:H*1.0},grid:{value:5},pal:{value:[PAL.dim,PAL.mid,PAL.phos,PAL.soft,PAL.iris,PAL.cool].map(col)}};
+const mat=new THREE.ShaderMaterial({uniforms:u,vertexShader:NOISE+`
+attribute vec3 nA,b,nB,r;attribute vec4 m;uniform float t,mo,blink,ear,spin,px,grid;uniform vec3 head,pal[6];varying vec3 vC;varying float vS;
+const float TAU=6.2831853;
+vec3 ramp(float k){return k<.33?mix(pal[0]*.55,pal[1],k/.33):k<.75?mix(pal[1],pal[2],(k-.33)/.42):mix(pal[2],pal[3],clamp((k-.75)/.4,0.,1.));}
+void main(){
+ float part=floor(m.y/10.+.01),kA=m.y-part*10.;vec3 p=position,n=nA;float w=TAU*t/10.;
+ // breathing, paws, tail
+ if(part<.5)p.xz*=1.+.018*sin(w*3.)*smoothstep(-1.,.6,p.y);
+ if(part>3.5&&part<5.5){float s=part<4.5?0.:1.;float tap=pow(max(0.,sin(w*16.+s*2.6)),2.)*step(.15,sin(w*2.+.6)+.75);p.y+=tap*.17*smoothstep(.3,1.2,p.z);}
+ if(part>5.5&&part<6.5){float k=smoothstep(-.9,1.3,p.y);p.x+=k*.3*sin(w*2.);p.z+=k*.22*cos(w*2.);}
+ if(part<4.&&kA<.5||part>5.5&&part<6.5)p+=n*(pow(r.x,6.)*.24+(r.y-.5)*.05);
+ float tone=m.x;bool gone=part>2.5&&part<3.5&&length(p.xy-vec2(.98,2.78))<.17;
+ if(part>.5&&part<3.5){
+  if(part>1.5){float s=part<2.5?-1.:1.;vec3 c=vec3(s*.72,2.47,.04);p-=c;float e=ear*(part<2.5?1.:.15);p.xy=rot(e*.5*s)*p.xy;p+=c;}
+  if(kA>.5&&kA<2.5){vec3 c=vec3(kA<1.5?-.48:.48,1.951,.9);float lid=abs(p.y-c.y)/.277;if(lid>1.-blink*1.05){tone=abs(p.y-c.y+.05)<.03?.03:.62;kA=0.;}}
+  vec3 c=vec3(0.,1.3,-.1);p-=c;p.xy=rot(head.z)*p.xy;p.yz=rot(head.x)*p.yz;p.xz=rot(head.y)*p.xz;n.xy=rot(head.z)*n.xy;n.yz=rot(head.x)*n.yz;n.xz=rot(head.y)*n.xz;p+=c;}
+ vec3 scr=vec3(0.,-.25,1.75)-p;float dl=length(scr);
+ float fl=.9+.1*sin(w*22.);
+ float glow=part<6.5?max(0.,dot(n,scr/dl))*1.5*fl/(.55+dl*dl*.42):0.;
+ float key=max(0.,dot(n,normalize(vec3(-.55,.75,.6))));
+ // to camera space for facing
+ vec3 q=b;q*=1.78;vec3 nq=nB;q.xz=rot(spin)*q.xz;nq.xz=rot(spin)*nq.xz;q.xy=rot(.06*sin(w*2.))*q.xy;q.y+=1.02;
+ float d=clamp(mo*1.75-(r.x*.35+clamp((p.y+1.)/4.2,0.,1.)*.4),0.,1.);d=d*d*(3.-2.*d);
+ float mid=4.*d*(1.-d);
+ vec3 P=mix(p,q,d);
+ vec3 fromC=P-vec3(0.,1.,0.);
+ fromC.xz=rot(mid*(1.5+r.y*1.6))*fromC.xz;
+ P=vec3(0.,1.,0.)+fromC*vec3(1.+mid*(.3+r.z*1.5),1.-mid*(.3-r.z*.5),1.+mid*(.3+r.z*1.5))+sw(P*1.1+r*.6,w*3.)*mid*.75;
+ if(r.y>.93)P+=normalize(fromC+.01)*mid*3.4*r.z;
+ if(kA>4.5&&part<1.5)n=normalize(cameraPosition-p);
+ vec4 mv=modelViewMatrix*vec4(P,1.);vec3 view=normalize(cameraPosition-P);
+ vec3 nn=normalize(mix(n,nq,d));float face=dot(nn,view);
+ float rim=pow(1.-clamp(face,0.,1.),2.5);
+ float la=tone*(.2+.62*key+glow)+rim*.34*step(part,6.5);
+ if(kA>.5&&kA<2.5)la=tone*.95;if(kA>2.5)la=tone;if(part>6.5&&kA<.5)la=tone;
+ float lb=m.z*(.35+.65*clamp(nq.z*.6+.4,0.,1.));
+ float L=mix(la,lb,d);L=mix(L,.2+.95*r.y*r.y,mid*.9);
+ L=floor(L*10.+.5)/10.;lb=floor(lb*8.+.5)/8.;vec3 cA=ramp(L);if(kA>.5&&kA<4.5&&kA!=0.)cA=tone>1.4?pal[3]:pal[4]*(.12+tone);
+ vec3 cB=ramp(lb);if(m.w>3.5&&m.w<4.5)cB=pal[4]*(.25+m.z);if(m.w>5.5)cB=m.z>1.4?pal[3]:pal[5]*(.1+m.z*.6);
+ vC=mix(cA,cB,smoothstep(.35,.65,d));vC=mix(vC,mix(ramp(L),pal[4],step(.88,r.z)),mid*.8);
+ float cull=mix(step(-.05,face),part>8.?1.:1.,smoothstep(0.,.15,d));
+ gl_Position=projectionMatrix*mv;
+ vec2 R2=vec2(1280.,560.);vec2 s=(gl_Position.xy/gl_Position.w*.5+.5)*R2;s=(floor(s/grid)+.5)*grid;
+ gl_Position.xy=(s/R2*2.-1.)*gl_Position.w;
+ float sz=grid*(.34+.66*clamp(L,0.,1.));sz*=mix(1.,.62,mid);
+ vS=sz*.5;gl_PointSize=(cull<.5||L<.03)&&false?0.:sz+1.;
+ if(r.x<mid*.72)cull=0.;
+ if(gone&&d<.5)cull=0.;
+ if(cull<.5)gl_Position=vec4(9.,9.,9.,1.);
+}`,fragmentShader:FRAG});
+const scene=new THREE.Scene(),pts=new THREE.Points(g,mat);pts.frustumCulled=false;scene.add(pts);
+// floor: a dot field that ripples out from the laptop and from every change of form
+{const v=[];for(let i=-46;i<=46;i++)for(let j=-30;j<=10;j++)v.push(i*.32,-1.06,j*.32);
+const fg=new THREE.BufferGeometry();fg.setAttribute("position",new THREE.Float32BufferAttribute(v,3));
+const fm=new THREE.ShaderMaterial({uniforms:u,vertexShader:`uniform float t,mo;uniform vec3 pal[6];varying vec3 vC;varying float vS;void main(){vec3 p=position;float d=length(p.xz-vec2(0.,.6));float w=6.2831853*t/10.;float wave=.5+.5*sin(d*2.2-w*6.);float ex=4.*mo*(1.-mo);p.y+=(.07+.35*ex)*wave*smoothstep(1.2,3.,d)*exp(-d*.12);float f=exp(-d*.2)*smoothstep(.6,2.,d);vC=mix(pal[0]*.45,pal[2],pow(wave,4.)*f*.75)*(.2+f);gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);vec2 R2=vec2(1280.,560.);vec2 s=(gl_Position.xy/gl_Position.w*.5+.5)*R2;s=(floor(s/5.)+.5)*5.;gl_Position.xy=(s/R2*2.-1.)*gl_Position.w;vC=floor(vC*24.+.5)/24.;vS=1.1+floor(wave*f*4.)*.25;gl_PointSize=vS*2.+1.;}`,fragmentShader:FRAG});
+const fp=new THREE.Points(fg,fm);fp.frustumCulled=false;scene.add(fp);}
+// a dark panel behind the lid's dots so the cat does not show through it
+const lg=new THREE.PlaneGeometry(2.4,1.42);lg.translate(0,.71,0);
+const lid=new THREE.Mesh(lg,new THREE.MeshBasicMaterial({color:new THREE.Color().setHex(0x04070b,THREE.LinearSRGBColorSpace),side:THREE.DoubleSide}));lid.position.set(0,-.98,1.985);lid.rotation.x=.3;scene.add(lid);
+const cam=new THREE.PerspectiveCamera(30,W/H,.1,80);
+const ren=new THREE.WebGLRenderer({canvas:document.getElementById("c"),alpha:true,antialias:false,preserveDrawingBuffer:true});ren.setPixelRatio(1);ren.setSize(W,H,false);ren.outputColorSpace=THREE.LinearSRGBColorSpace;ren.setClearColor(0,0);
+/* choreography */
+const s={mo:0,hy:-.12,hx:.1,hz:0,blink:0,ear:0,spin:-.5};
+const tl=gsap.timeline({paused:true});
+tl.to(s,{hy:-.34,hx:.16,duration:.5,ease:"power2.inOut"},.3).to(s,{hy:.2,hz:-.05,duration:.6,ease:"power2.inOut"},1.2)
+ .to(s,{hy:-.42,hx:-.04,hz:.13,duration:.55,ease:"back.out(1.6)"},2.2).to(s,{hy:-.12,hx:.1,hz:0,duration:.5,ease:"power2.inOut"},3.8)
+ .to(s,{ear:1,duration:.08,repeat:3,yoyo:true},1.8).to(s,{ear:1,duration:.08,repeat:1,yoyo:true},3.3);
+for(const b of[.75,2.75,3.02,9.6])tl.to(s,{blink:1,duration:.1,ease:"power2.in"},b).to(s,{blink:0,duration:.13,ease:"power2.out"},b+.14);
+tl.to(s,{mo:1,duration:1.5,ease:"power1.inOut"},4.3).to(s,{spin:.45,duration:3.4,ease:"sine.inOut"},4.7).to(s,{mo:0,duration:1.4,ease:"power1.inOut"},7.9).set({},{},T);
+window.__timelines=window.__timelines||{};window.__timelines.hero=tl;
+const L1="AI services made for\neveryday people.",L2="Like LocalLens: your\nphotos, sorted by face.";
+const type=(t)=>{const span=(l,a,b)=>{const k=clamp(Math.min((t-a)*26,(b-t)*60),0,l.length);return l.slice(0,k|0)};
+ return t<4.75?span(L1,-9,4.7):t<8.55?span(L2,4.95,8.5):span(L1,8.7,99)};
+
+/* ---- type is drawn flat here, then everything goes through the dirt below ---- */
+const tc=document.createElement("canvas");tc.width=W;tc.height=H;const x=tc.getContext("2d"),tex=new THREE.CanvasTexture(tc);tex.minFilter=tex.magFilter=THREE.LinearFilter;tex.generateMipmaps=false;
+function words(t){x.fillStyle="#000";x.fillRect(0,0,W,H);x.textBaseline="alphabetic";
+ x.font="400 26px 'JetBrains Mono'";x.fillStyle="#00f";x.fillText("$ whoami",60,128);x.fillStyle="#008";x.fillText("AI solutions builder",60+x.measureText("$ whoami  ").width,128);
+ x.font="800 72px 'Martian Mono'";x.letterSpacing="-6px";x.fillStyle="#f00";x.fillText("I see a problem.",54,232);x.fillText("I code for it.",54,320);x.letterSpacing="0px";
+ x.font="400 28px 'JetBrains Mono'";x.fillStyle="#0f0";const l=type(t).split("\n");l.forEach((s,i)=>x.fillText(s,60,412+i*40));
+ if((t*2%1)<.55)x.fillRect(63+x.measureText(l[l.length-1]).width,389+(l.length-1)*40,16,29);tex.needsUpdate=true;}
+const rt=new THREE.WebGLRenderTarget(W,H,{minFilter:THREE.NearestFilter,magFilter:THREE.NearestFilter});
+const gu={sc:{value:rt.texture},tx:{value:tex},k:{value:0},g:{value:0},pal:u.pal};
+const grit=new THREE.ShaderMaterial({uniforms:gu,transparent:true,depthTest:false,blending:THREE.NoBlending,vertexShader:"void main(){gl_Position=vec4(position.xy,0.,1.);}",fragmentShader:`
+precision highp float;uniform sampler2D sc,tx;uniform float k,g;uniform vec3 pal[6];const vec2 R=vec2(1280.,560.);
+float h(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
+float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
+float fbm(vec2 p){return n(p)*.5+n(p*2.1+7.)*.27+n(p*4.3+3.)*.15+n(p*9.1)*.08;}
+vec3 S(vec2 p){return texture2D(sc,p/R).rgb;}float lum(vec3 c){return max(c.r,max(c.g,c.b));}
+float head(vec2 p){float b=0.;for(int i=0;i<4;i++)b+=texture2D(tx,(p+vec2(i<2?-1.5:1.5,(i==0||i==2)?-1.5:1.5))/R).r*.25;
+ float wear=fbm(p*.018+31.);float e=step(.5+(fbm(p*.11)-.5)*.42+(h(floor(p/2.))-.5)*.4,b);
+ vec2 c=mod(p,5.)-2.5;float dots=step(length(c),mix(3.2,2.1,smoothstep(.5,.72,wear)));       // worn patches break into dots
+ return e*mix(1.,dots,smoothstep(.54,.61,wear))*step(.05,h(floor(p/vec2(5.,3.))+9.));}
+void main(){vec2 p=gl_FragCoord.xy;float row=floor(p.y/5.);
+ // the signal slips: whole bands tear sideways in bursts, single rows are always a little off
+ float band=floor(row/(2.+floor(h(vec2(floor(k/3.),3.))*6.)));
+ float off=step(1.-g*.55,h(vec2(band,floor(k/3.))))*(h(vec2(band+9.,floor(k/3.)))-.5)*230.*g;off+=step(.955,h(vec2(row,floor(k/4.))))*(h(vec2(row,7.))-.5)*34.;off=floor(off/5.)*5.;
+ vec2 q=p+vec2(off,0.);vec2 cell=floor(q/5.);
+ vec3 s=S(q);float patchy=smoothstep(.5,.72,fbm(cell*.045+2.));
+ s*=step(.05+.42*patchy,h(cell+3.))*(.5+1.05*fbm(cell*.07));                                    // dead and tired dots
+ float sm=0.;if(h(vec2(row,floor(k/2.)))>.86-g*.35)for(int i=1;i<9;i++)sm=max(sm,lum(S(q-vec2(float(i)*10.,0.)))*(1.-float(i)/9.));
+ s=max(s,mix(pal[0],pal[1],sm)*step(.25,sm)*sm*step(.3,h(cell)));                               // phosphor drag
+ float gh=lum(S(q-vec2(10.,-5.)));if(lum(s)<.16&&gh>.3&&h(cell+40.)>.45)s=pal[4]*.42*gh;         // orange plate printed out of register
+ vec2 je=vec2(7.+floor(h(vec2(floor(k/3.),1.))*3.*g)*5.,-5.);
+ vec3 c=vec3(.016,.027,.034)+vec3(.02,.05,.036)*smoothstep(.42,.75,fbm(p*.012))+vec3(.03,.07,.05)*step(.8,h(floor(p/2.)))*smoothstep(.45,.7,fbm(p*.02+9.));
+ c=max(c,s);
+ c=mix(c,pal[4]*.92,head(q-je));c=mix(c,pal[3]*(.82+.3*fbm(p*.05)),head(q));
+ vec2 b=texture2D(tx,q/R).gb;float rough=.72+.45*h(floor(p/2.));c=mix(c,vec3(.79,.91,.84)*rough,step(.42,b.x*rough));c=mix(c,pal[2]*min(1.,.45+b.y*.6)*rough,step(.3,b.y*rough));
+ for(int i=0;i<7;i++){float a=float(i);float X=h(vec2(a,2.))*R.x+(p.y-280.)*(h(vec2(a,5.))-.5)*.5+n(vec2(p.y*.05,a))*5.;   // scratches
+  float l=step(abs(p.x-X),.5+h(vec2(a,8.)))*step(.47,n(vec2(p.y*.022,a*7.)))*step(.3,h(floor(p/2.)+a));c=mix(c,i<4?vec3(.012,.02,.026):vec3(.3,.42,.35),l*.85);}
+ c+=vec3(.34,.46,.38)*step(.9985,h(floor(p/3.)+77.));c=mix(c,vec3(.3,.8,.52),step(.9988,h(floor(p/5.)+k*13.)));  // dust, then live static
+ if(g>.3&&h(vec2(band,k+5.))>.93)c=mix(c,vec3(.12,.55,.32),step(.55,h(floor(p/vec2(15.,5.))+k)));
+ c*=1.-.2*step(3.,mod(p.y,4.));
+ vec2 e=min(p,R-p);float edge=min(e.x,e.y);float al=step(2.+13.*pow(fbm(p*.045+20.),1.6)+3.*h(floor(p/2.)),edge);         // torn edge
+ c=floor(c*22.+.5)/22.;gl_FragColor=vec4(c*al,al);}`});
+const gs=new THREE.Scene(),gc=new THREE.Camera(),quad=new THREE.Mesh(new THREE.PlaneGeometry(2,2),grit);quad.frustumCulled=false;gs.add(quad);
+const BURST=[[1.1,.35,.5],[3.4,.2,.45],[4.3,1.3,.95],[6.6,.3,.55],[7.9,1.2,.95]];
+function draw(t){t=((t%T)+T)%T;t=Math.floor(t*10+1e-4)/10; // ten drawings a second, on purpose
+ tl.time(Math.min(t,T-1e-4),true);u.t.value=t;u.mo.value=s.mo;u.head.value.set(s.hx,s.hy,s.hz);u.blink.value=s.blink;u.ear.value=s.ear;u.spin.value=s.spin;
+ const w=6.28318*t/T;const an=.30+.13*Math.sin(w),d=12.6-.5*Math.sin(w*1+.6);
+ cam.position.set(Math.sin(an)*d,2.1+.25*Math.cos(w),Math.cos(an)*d);cam.lookAt(0,1.02,0);cam.setViewOffset(W,H,-352,0,W,H);
+ lid.visible=s.mo<.12;words(t);gu.k.value=Math.round(t*10);gu.g.value=Math.max(0,...BURST.map(([a,l,v])=>t>=a&&t<a+l?v*Math.sin(3.1416*(.12+.76*(t-a)/l)):0));
+ ren.setRenderTarget(rt);ren.clear();ren.render(scene,cam);ren.setRenderTarget(null);ren.render(gs,gc);}
+window.addEventListener("hf-seek",e=>draw(Number(e.detail?.time)||0));
+window.__draw=draw;await Promise.all(["800 98px 'Martian Mono'","400 28px 'JetBrains Mono'"].map(f=>document.fonts.load(f)));draw(window.__hfThreeTime??0);window.__ready=1;
+</script></body></html>
