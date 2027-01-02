@@ -14,7 +14,7 @@ I'm Mayank. I build AI solutions. I see a problem, I code for it, and I want the
 
 [LocalLens](https://github.com/ashesbloom/LocalLens) sorts a photo library by face, place and date without uploading anything. [LL Agent](https://github.com/ashesbloom/locallens_mcp_agent) is its MCP server, so you can ask Claude to do the sorting in plain English.
 
-<a href="https://github.com/ashesbloom/LocalLens/releases/latest"><img src="assets/stats.svg" width="100%" alt="187 stars, 15 forks, 7,351 downloads, latest release v3.2.0"></a>
+<a href="https://github.com/ashesbloom/LocalLens/releases/latest"><img src="assets/stats.svg" width="100%" alt="187 stars, 15 forks, 7,386 downloads, latest release v3.2.0"></a>
 
 [Download it for Windows or macOS](https://github.com/ashesbloom/LocalLens/releases/latest), or on a Mac:
 
